@@ -21,7 +21,7 @@ ENV GDK_SCALE=1
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y libreoffice fonts-thai-tlwg
+RUN apt-get update && apt-get install -y libreoffice fontconfig fonts-thai-tlwg
 
 # Built-in fonts (baked into the image)
 COPY fonts /usr/share/fonts/custom
