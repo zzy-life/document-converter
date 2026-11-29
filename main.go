@@ -136,7 +136,7 @@ func handleHealthCheck(w http.ResponseWriter, r *http.Request) {
 // pdfFilter returns the LibreOffice PDF export filter for the given file extension.
 func pdfFilter(ext string) (string, bool) {
 	switch ext {
-	case ".doc", ".docx", ".odt", ".rtf":
+	case ".doc", ".docx", ".odt", ".rtf", ".md":
 		return "writer_pdf_Export", true
 	case ".xls", ".xlsx", ".ods", ".csv":
 		return "calc_pdf_Export", true

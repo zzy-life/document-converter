@@ -2,13 +2,14 @@
 
 English | [简体中文](README.zh-CN.md)
 
-A lightweight Go HTTP service for Office-to-PDF and DOC-to-DOCX conversion using LibreOffice in headless mode. Listens on port `5000`.
+A lightweight Go HTTP service for Office/Markdown-to-PDF and DOC-to-DOCX conversion using LibreOffice in headless mode. Listens on port `5000`.
 
 ## Features
 
 - Convert Word documents (`.doc`, `.docx`, `.odt`, `.rtf`) to PDF
 - Convert Excel spreadsheets (`.xls`, `.xlsx`, `.ods`, `.csv`) to PDF
 - Convert PowerPoint presentations (`.ppt`, `.pptx`, `.odp`) to PDF
+- Convert Markdown files (`.md`, case-insensitive) to PDF
 - Convert `.doc` to `.docx` (HTML is not supported)
 - Mount custom fonts and inspect available fonts and font matching
 - Isolated temporary directories and LibreOffice profiles per conversion
@@ -18,7 +19,7 @@ A lightweight Go HTTP service for Office-to-PDF and DOC-to-DOCX conversion using
 ## Requirements
 
 - Go 1.23 or later for local development
-- LibreOffice available as `soffice`
+- LibreOffice available as `soffice`; Markdown-to-PDF requires version 26.2 or later
 - Fontconfig (`fc-cache`, `fc-list`, `fc-match`) for font loading and diagnostics
 
 The Docker image includes LibreOffice, Fontconfig and the fonts in this repository. Linux supports request-scoped process-group termination, preserving the group leader's PID until cleanup is complete; other platforms only terminate the directly started process. Manually launched or daemonized processes that leave the task's process group are not covered by that group cleanup.
@@ -27,19 +28,25 @@ The Docker image includes LibreOffice, Fontconfig and the fonts in this reposito
 
 ### `POST /convert/to-pdf`
 
-Upload an Office document in the multipart `file` field. The request must use `Content-Type: multipart/form-data` with a boundary; curl sets this automatically when using `-F`.
+Upload an Office document or Markdown file in the multipart `file` field. The request must use `Content-Type: multipart/form-data` with a boundary; curl sets this automatically when using `-F`.
 
 | Format | Extensions |
 |--------|------------|
 | Word | `.doc` `.docx` `.odt` `.rtf` |
 | Excel | `.xls` `.xlsx` `.ods` `.csv` |
 | PowerPoint | `.ppt` `.pptx` `.odp` |
+| Markdown | `.md` (case-insensitive) |
 
 ```bash
 curl -X POST -F "file=@example.docx" http://localhost:5000/convert/to-pdf -o output.pdf
 curl -X POST -F "file=@example.xlsx" http://localhost:5000/convert/to-pdf -o output.pdf
 curl -X POST -F "file=@example.pptx" http://localhost:5000/convert/to-pdf -o output.pdf
+curl --fail-with-body -F "file=@example.md" http://localhost:5000/convert/to-pdf -o output.pdf
 ```
+
+LibreOffice detects Markdown automatically and exports PDF directly through Writer, without an HTML or DOCX intermediate. LibreOffice 26.2+ is required; the image does not pin its LibreOffice version, so check `soffice --version` inside the container rather than relying on the `latest` tag.
+
+A sample tested on LibreOffice 26.2.7.3 converted Chinese/English text, headings, bold/italic text, lists, blockquotes, fenced code blocks and a simple table. Layout checks used extracted PDF text, styles and coordinates, not a full page-by-page visual review. Images, complex tables, Mermaid, math formulas and embedded HTML remain unverified; compatibility with all Markdown dialects is not guaranteed. The API processes a single uploaded file and does not accept accompanying images or resource files.
 
 **Success**: PDF file (`application/pdf`), attachment filename `output.pdf`. The multipart field remains `file`; no request parameters were added to existing conversion endpoints.
 

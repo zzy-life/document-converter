@@ -2,13 +2,14 @@
 
 [English](README.md) | 简体中文
 
-使用 Go 编写的轻量级 HTTP 服务，通过 LibreOffice 无界面模式将 Office 文档转换为 PDF，或将 DOC 转换为 DOCX。默认监听 `5000` 端口。
+使用 Go 编写的轻量级 HTTP 服务，通过 LibreOffice 无界面模式将 Office 文档或 Markdown 文件转换为 PDF，或将 DOC 转换为 DOCX。默认监听 `5000` 端口。
 
 ## 功能
 
 - Word 文档（`.doc`、`.docx`、`.odt`、`.rtf`）转 PDF
 - Excel 表格（`.xls`、`.xlsx`、`.ods`、`.csv`）转 PDF
 - PowerPoint 演示文稿（`.ppt`、`.pptx`、`.odp`）转 PDF
+- Markdown 文件（`.md`，不区分大小写）转 PDF
 - `.doc` 转 `.docx`，**不支持 HTML**
 - 支持挂载自定义字体，查询可用字体及字体匹配结果
 - 每次转换使用独立临时目录和 LibreOffice 用户配置目录（profile）
@@ -18,7 +19,7 @@
 ## 环境要求
 
 - 本地开发需要 Go 1.23 或更高版本
-- LibreOffice，可通过 `soffice` 命令调用
+- LibreOffice，可通过 `soffice` 命令调用；Markdown 转 PDF 需要 26.2 或更高版本
 - Fontconfig，使用 `fc-cache`、`fc-list`、`fc-match` 加载和诊断字体
 
 Docker 镜像已包含 LibreOffice、Fontconfig 和本仓库中的字体。Linux 支持按请求终止进程组，在清理完成前保留进程组首进程的 PID；其他平台仅终止直接启动的进程。主动脱离任务进程组的进程不在该进程组清理范围内。
@@ -29,19 +30,25 @@ Docker 镜像已包含 LibreOffice、Fontconfig 和本仓库中的字体。Linux
 
 ### `POST /convert/to-pdf`
 
-通过 multipart 表单的 `file` 字段上传 Office 文档。请求必须使用带有 boundary 的 `Content-Type: multipart/form-data`；使用 curl 的 `-F` 参数时会自动设置，不需要手动填写请求头。
+通过 multipart 表单的 `file` 字段上传 Office 文档或 Markdown 文件。请求必须使用带有 boundary 的 `Content-Type: multipart/form-data`；使用 curl 的 `-F` 参数时会自动设置，不需要手动填写请求头。
 
 | 文档类型 | 支持的扩展名 |
 |----------|--------------|
 | Word | `.doc` `.docx` `.odt` `.rtf` |
 | Excel | `.xls` `.xlsx` `.ods` `.csv` |
 | PowerPoint | `.ppt` `.pptx` `.odp` |
+| Markdown | `.md`（不区分大小写） |
 
 ```bash
 curl -X POST -F "file=@example.docx" http://localhost:5000/convert/to-pdf -o output.pdf
 curl -X POST -F "file=@example.xlsx" http://localhost:5000/convert/to-pdf -o output.pdf
 curl -X POST -F "file=@example.pptx" http://localhost:5000/convert/to-pdf -o output.pdf
+curl --fail-with-body -F "file=@example.md" http://localhost:5000/convert/to-pdf -o output.pdf
 ```
+
+Markdown 由 LibreOffice 自动识别并通过 Writer 直接导出 PDF，无需先转换为 HTML 或 DOCX。需要 LibreOffice 26.2+；镜像未锁定 LibreOffice 版本，可在容器内执行 `soffice --version` 确认，不能仅根据 `latest` 标签判断。
+
+已在 LibreOffice 26.2.7.3 上用样例验证：中英文文本、标题、加粗/斜体、列表、引用、围栏代码块及简单表格可转换。排版检查依据 PDF 提取的文本、样式和坐标，未完成逐页目视验收；图片、复杂表格、Mermaid、数学公式、内嵌 HTML 等能力未验证，不保证所有 Markdown 方言兼容。接口只处理单个上传文件，不提供配套图片或资源文件上传。
 
 **成功响应**：PDF 文件，类型为 `application/pdf`，下载文件名为 `output.pdf`。上传字段仍为 `file`，现有转换接口没有新增请求参数。
 

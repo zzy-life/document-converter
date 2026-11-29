@@ -66,7 +66,7 @@ func TestPDFFilter(t *testing.T) {
 		filter string
 	}{
 		{".doc", "writer_pdf_Export"}, {".docx", "writer_pdf_Export"},
-		{".odt", "writer_pdf_Export"}, {".rtf", "writer_pdf_Export"},
+		{".odt", "writer_pdf_Export"}, {".rtf", "writer_pdf_Export"}, {".md", "writer_pdf_Export"},
 		{".xls", "calc_pdf_Export"}, {".xlsx", "calc_pdf_Export"},
 		{".ods", "calc_pdf_Export"}, {".csv", "calc_pdf_Export"},
 		{".ppt", "impress_pdf_Export"}, {".pptx", "impress_pdf_Export"}, {".odp", "impress_pdf_Export"},
@@ -128,6 +128,8 @@ func TestConversionValidation(t *testing.T) {
 		{name: "html-pdf", filename: "a.html", outputExt: ".pdf", wantStatus: 400},
 		{name: "html-docx", filename: "a.html", outputExt: ".docx", wantStatus: 400},
 		{name: "htm-docx", filename: "a.htm", outputExt: ".docx", wantStatus: 400},
+		{name: "markdown-docx", filename: "a.md", outputExt: ".docx", wantStatus: 400},
+		{name: "markdown-uppercase-docx", filename: "a.MD", outputExt: ".docx", wantStatus: 400},
 		{name: "busy", filename: "a.doc", outputExt: ".pdf", busy: true, wantStatus: 503},
 		{name: "oversized", filename: "a.doc", outputExt: ".pdf", limit: 32, wantStatus: 413},
 		{name: "oversized-chunked", filename: "a.doc", outputExt: ".pdf", limit: 32, chunked: true, wantStatus: 413},
@@ -284,6 +286,53 @@ func TestConversionResultsAndCleanup(t *testing.T) {
 			}
 			if !strings.HasPrefix(profile, "-env:UserInstallation=file:///") {
 				t.Fatalf("unexpected profile argument %q", profile)
+			}
+			if len(s.conversionSlots) != 0 || len(s.activeDirs) != 0 {
+				t.Fatal("conversion state was not released")
+			}
+			assertTempEmpty(t, s.tempDir)
+		})
+	}
+}
+
+func TestMarkdownToPDF(t *testing.T) {
+	const markdown = "# 中文标题\n\nHello **Markdown**.\n\n- 第一项\n"
+	for _, filename := range []string{"input.md", "input.MD"} {
+		t.Run(filename, func(t *testing.T) {
+			s := newConversionServer(defaultTestConfig(t), t.TempDir())
+			// Check upload preservation and command arguments, not Markdown rendering.
+			s.commandContext = func(ctx context.Context, name string, args ...string) *exec.Cmd {
+				if name != "soffice" || len(args) != 7 {
+					t.Fatalf("unexpected command: %s %q", name, args)
+				}
+				workDir := filepath.Dir(args[4])
+				wantArgs := []string{
+					"-env:UserInstallation=" + fileURI(filepath.Join(workDir, "profile")),
+					"--headless", "--convert-to", "pdf:writer_pdf_Export",
+					filepath.Join(workDir, "input.md"), "--outdir", workDir,
+				}
+				if !reflect.DeepEqual(args, wantArgs) {
+					t.Fatalf("unexpected Markdown conversion arguments: %q", args)
+				}
+				data, err := os.ReadFile(args[4])
+				if err != nil {
+					t.Fatal(err)
+				}
+				if string(data) != markdown {
+					t.Fatalf("uploaded Markdown changed: %q", data)
+				}
+				return helperCommand(ctx, name, args...)
+			}
+			w := httptest.NewRecorder()
+			s.handleConvert(w, uploadRequest(t, filename, markdown))
+			if w.Code != http.StatusOK || w.Body.String() != "converted-document" {
+				t.Fatalf("unexpected conversion response: %d, %q", w.Code, w.Body.String())
+			}
+			if w.Header().Get("Content-Type") != "application/pdf" {
+				t.Fatalf("unexpected content type: %q", w.Header().Get("Content-Type"))
+			}
+			if w.Header().Get("Content-Disposition") != `attachment; filename="output.pdf"` {
+				t.Fatalf("unexpected download header: %q", w.Header().Get("Content-Disposition"))
 			}
 			if len(s.conversionSlots) != 0 || len(s.activeDirs) != 0 {
 				t.Fatal("conversion state was not released")
